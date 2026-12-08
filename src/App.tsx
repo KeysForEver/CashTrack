@@ -317,10 +317,24 @@ CSV com colunas:
         getLogs()
       ]);
 
+      const pessoaMap = new Map(p.map(person => [Number(person.id), person.nome]));
+      const categoriaMap = new Map(c.map(cat => [Number(cat.id), cat.nome]));
+
+      const enrichedDespesas = d.map(item => ({
+        ...item,
+        categoria_nome: item.categoria_nome || categoriaMap.get(Number(item.categoria_id)) || undefined,
+        origem_nome: item.origem_nome || pessoaMap.get(Number(item.origem_id)) || undefined
+      }));
+
+      const enrichedSalarios = s.map(item => ({
+        ...item,
+        recebedor_nome: item.recebedor_nome || pessoaMap.get(Number(item.recebedor_id)) || undefined
+      }));
+
       setPessoas(p);
       setCategorias(c);
-      setDespesas(d);
-      setSalarios(s);
+      setDespesas(enrichedDespesas);
+      setSalarios(enrichedSalarios);
       setAuditLogs(logs);
     } catch (err) {
       console.error('Erro no fetchData:', err);
@@ -730,8 +744,10 @@ CSV com colunas:
       ...pDespesas.map(d => {
         const dateObj = parseISO(d.data_pagamento);
         const isValidDate = !isNaN(dateObj.getTime());
+        const resolvedCategoryName = d.categoria_nome || categorias.find(c => Number(c.id) === Number(d.categoria_id))?.nome || '';
         return { 
           ...d, 
+          categoria_nome: resolvedCategoryName,
           id: `despesa-${d.id}`,
           tipo: 'Saída', 
           displayData: d.data_pagamento,
@@ -815,9 +831,9 @@ CSV com colunas:
       totalSalary,
       net: totalSalary - totalSpent,
       totalCount: pDespesas.length + pSalarios.length,
-      categories: Array.from(new Set(pDespesas.map(d => d.categoria_nome).filter(Boolean))) as string[]
+      categories: Array.from(new Set(pDespesas.map(d => d.categoria_nome || categorias.find(c => Number(c.id) === Number(d.categoria_id))?.nome).filter(Boolean))) as string[]
     };
-  }, [selectedPersonId, pessoas, filteredDespesas, filteredSalarios, personSearchTerm]);
+  }, [selectedPersonId, pessoas, categorias, filteredDespesas, filteredSalarios, personSearchTerm]);
 
   const totalPersonRecordsCount = useMemo(() => {
     if (selectedPersonId === null) return 0;
@@ -2675,7 +2691,9 @@ CSV com colunas:
                                 </div>
                               ) : (
                                 <div className="flex items-center gap-2 group/cat">
-                                  <span className="text-xs text-gray-600">{m.categoria_nome || 'Sem Categoria'}</span>
+                                  <span className="text-xs text-gray-600">
+                                    {m.categoria_nome || categorias.find(c => Number(c.id) === Number(m.categoria_id))?.nome || 'Sem Categoria'}
+                                  </span>
                                   <button
                                     onClick={() => setEditingRecordCategory({ id: m.id, categoryId: m.categoria_id })}
                                     className="p-1 text-gray-400 hover:text-indigo-600 opacity-0 group-hover/cat:opacity-100 transition-opacity"
